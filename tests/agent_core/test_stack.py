@@ -1030,7 +1030,7 @@ def test_cedar_permit_lists_every_target():
     )
 
 
-def test_grant_invoke_covers_the_runtime_and_its_endpoints(builtin_default):
+def test_grant_invoke_covers_the_runtime_and_its_endpoint(builtin_default):
     """AWS checks InvokeAgentRuntime against the runtime and its endpoint."""
     caller = iam.Role(
         builtin_default,
@@ -1040,7 +1040,10 @@ def test_grant_invoke_covers_the_runtime_and_its_endpoints(builtin_default):
 
     builtin_default.grant_invoke(caller)
 
-    Template.from_stack(builtin_default).has_resource_properties(
+    template = Template.from_stack(builtin_default)
+    (runtime_id,) = template.find_resources("AWS::BedrockAgentCore::Runtime")
+    runtime_arn = {"Fn::GetAtt": [runtime_id, "AgentRuntimeArn"]}
+    template.has_resource_properties(
         "AWS::IAM::Policy",
         {
             "PolicyDocument": {
@@ -1051,11 +1054,12 @@ def test_grant_invoke_covers_the_runtime_and_its_endpoints(builtin_default):
                                 "Sid": "AgentCoreInvoke",
                                 "Action": "bedrock-agentcore:InvokeAgentRuntime",
                                 "Resource": [
-                                    Match.any_value(),
+                                    runtime_arn,
                                     {
-                                        "Fn::Join": Match.array_with(
-                                            [Match.array_with(["/runtime-endpoint/*"])]
-                                        )
+                                        "Fn::Join": [
+                                            "",
+                                            [runtime_arn, "/runtime-endpoint/DEFAULT"],
+                                        ]
                                     },
                                 ],
                             }

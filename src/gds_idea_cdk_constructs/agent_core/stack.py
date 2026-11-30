@@ -359,7 +359,7 @@ class AgentCore(Stack):
         """Grant permissions to invoke this AgentCore runtime.
 
         Grants the grantee ``bedrock-agentcore:InvokeAgentRuntime`` on the
-        runtime ARN and on its endpoints. AWS checks both, and a runtime's
+        runtime ARN and on its ``DEFAULT`` endpoint. AWS checks both, and the
         ``DEFAULT`` endpoint is what callers invoke.
 
         Args:
@@ -378,7 +378,10 @@ class AgentCore(Stack):
             iam.PolicyStatement(
                 sid="AgentCoreInvoke",
                 actions=["bedrock-agentcore:InvokeAgentRuntime"],
-                resources=[self.runtime_arn, f"{self.runtime_arn}/runtime-endpoint/*"],
+                resources=[
+                    self.runtime_arn,
+                    f"{self.runtime_arn}/runtime-endpoint/DEFAULT",
+                ],
             )
         )
 
