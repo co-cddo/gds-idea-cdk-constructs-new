@@ -1,4 +1,7 @@
 import json
+import shutil
+import tempfile
+from pathlib import Path
 
 import aws_cdk.aws_bedrock_agentcore_alpha as agentcore
 from aws_cdk import (
@@ -16,6 +19,32 @@ from .props import (
     AgentCoreProperties,
     BuiltInAgent,
 )
+
+# Name of the prompt file the agent template reads at startup.
+_BUNDLED_PROMPT_FILE = "system_prompt.md"
+
+
+def _stage_agent_code(system_prompt: str, destination: Path) -> str:
+    """Copy the built-in agent template and add the system prompt as a file.
+
+    The prompt travels in the container image, so it has no length limit. (An
+    environment variable is limited to 2048 characters.)
+
+    Args:
+        system_prompt: The prompt text, written to ``system_prompt.md``.
+        destination: Directory to copy the template into.
+
+    Returns:
+        The directory to build the image from.
+    """
+    shutil.copytree(
+        _DEFAULT_AGENT_CODE_DIR,
+        destination,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        dirs_exist_ok=True,
+    )
+    (destination / _BUNDLED_PROMPT_FILE).write_text(system_prompt, encoding="utf-8")
+    return str(destination)
 
 
 def _gateway_ssm_path(gateway_name: str, attribute: str) -> str:
@@ -90,17 +119,20 @@ class AgentCore(Stack):
         # --- Resolve agent mode ---
         if isinstance(props.agent, BuiltInAgent):
             code_dir = _DEFAULT_AGENT_CODE_DIR
+            if props.agent.system_prompt:
+                # CDK copies the files while the runtime is built below, so the
+                # directory only needs to outlive this constructor. Keeping it
+                # on the stack deletes it when the stack is garbage collected.
+                self._staged_agent_code = tempfile.TemporaryDirectory(
+                    prefix="agent-code-"
+                )
+                code_dir = _stage_agent_code(
+                    props.agent.system_prompt, Path(self._staged_agent_code.name)
+                )
             env_vars = {
                 **props.agent.model.to_envs(),
                 "REGION": self.region,
                 "LOG_LEVEL": props.agent.log_level,
-                # JSON-encoded: AgentCore rejects control characters, such as
-                # newlines, in environment variable values.
-                **(
-                    {"SYSTEM_PROMPT": json.dumps(props.agent.system_prompt)}
-                    if props.agent.system_prompt
-                    else {}
-                ),
             }
             model_id = props.agent.model.model_id
         else:  # CustomAgent

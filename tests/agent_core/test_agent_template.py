@@ -73,15 +73,21 @@ def test_config_parses_gateway_targets(base_env):
     assert _config.Config.from_env().gateway_targets == ("wfc", "dpd")
 
 
-def test_config_decodes_the_json_encoded_system_prompt(base_env):
-    prompt = "Line one.\n- a bullet\n\tindented"
-    base_env.setenv("SYSTEM_PROMPT", json.dumps(prompt))
+def test_config_reads_the_bundled_system_prompt_file(base_env, tmp_path):
+    prompt = "Line one.\n- a bullet\n\tindented\n" + "x" * 10_000
+    (tmp_path / "system_prompt.md").write_text(prompt, encoding="utf-8")
+    (tmp_path / "default_system_prompt.md").write_text("default")
+    base_env.setattr(_config, "__file__", str(tmp_path / "_config.py"))
     assert _config.Config.from_env().system_prompt == prompt
 
 
-def test_config_uses_the_default_prompt_when_none_is_set(base_env):
-    base_env.delenv("SYSTEM_PROMPT", raising=False)
+def test_config_uses_the_default_prompt_when_none_is_bundled(base_env):
     assert "helpful AI assistant" in _config.Config.from_env().system_prompt
+
+
+def test_config_has_an_empty_prompt_when_no_prompt_file_exists(base_env, tmp_path):
+    base_env.setattr(_config, "__file__", str(tmp_path / "_config.py"))
+    assert _config.Config.from_env().system_prompt == ""
 
 
 # -- Missing target tests --

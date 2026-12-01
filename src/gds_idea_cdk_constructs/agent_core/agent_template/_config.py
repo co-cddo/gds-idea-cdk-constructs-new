@@ -42,16 +42,15 @@ class Config:
 
     @classmethod
     def from_env(cls) -> "Config":
-        prompt_file = Path(__file__).parent / "default_system_prompt.md"
-        # SYSTEM_PROMPT is JSON-encoded by the CDK stack, because AgentCore
-        # rejects newlines and other control characters in env var values.
-        encoded_prompt = os.getenv("SYSTEM_PROMPT")
-        if encoded_prompt:
-            system_prompt = json.loads(encoded_prompt)
-        elif prompt_file.exists():
-            system_prompt = prompt_file.read_text(encoding="utf-8")
-        else:
-            system_prompt = ""
+        # The CDK stack adds system_prompt.md to the image when a prompt is set.
+        # Without one, the default prompt that ships with the template is used.
+        directory = Path(__file__).parent
+        system_prompt = ""
+        for name in ("system_prompt.md", "default_system_prompt.md"):
+            prompt_file = directory / name
+            if prompt_file.exists():
+                system_prompt = prompt_file.read_text(encoding="utf-8")
+                break
         # The stack always sets GATEWAY_TARGETS when a gateway is attached. It is
         # optional here only so the template can run without a gateway.
         gateway_targets = os.getenv("GATEWAY_TARGETS")

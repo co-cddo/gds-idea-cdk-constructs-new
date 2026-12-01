@@ -15,7 +15,11 @@ from gds_idea_cdk_constructs.agent_core.props import (
     MemoryConfig,
     ModelConfig,
 )
-from gds_idea_cdk_constructs.agent_core.stack import AgentCore, _cedar_permit
+from gds_idea_cdk_constructs.agent_core.stack import (
+    AgentCore,
+    _cedar_permit,
+    _stage_agent_code,
+)
 
 # -- Fixtures --
 
@@ -210,7 +214,6 @@ def test_builtin_custom_model_env_vars(builtin_custom_model):
                     "BUDGET_TOKENS": "2000",
                     "THINKING_ENABLED": "false",
                     "LOG_LEVEL": "DEBUG",
-                    "SYSTEM_PROMPT": json.dumps("You are a test agent."),
                 }
             ),
         },
@@ -235,26 +238,60 @@ def test_custom_agent_env_var_with_a_newline_fails_synth(tmp_path):
         )
 
 
-def test_multiline_system_prompt_has_no_control_characters():
-    """AgentCore rejects control characters (0x00-0x1F, 0x7F) in env var values."""
-    prompt = "Line one.\n- a bullet\n\tindented\r\nLine four."
+def _synth_runtime_env(stack_id: str, **agent_kwargs):
+    """Synthesize a built-in agent and return its app and runtime env vars."""
+    app = App()
     stack = AgentCore(
-        App(),
-        "MultilinePromptStack",
+        app,
+        stack_id,
         props=AgentCoreProperties(
-            runtime_name="multiline_agent",
-            agent=BuiltInAgent(system_prompt=prompt),
+            runtime_name="prompt_agent", agent=BuiltInAgent(**agent_kwargs)
         ),
         env=CdkEnvironment(account="123456789012", region="eu-west-2"),
     )
-
     resources = Template.from_stack(stack).to_json()["Resources"].values()
     runtime = next(
         r for r in resources if r["Type"] == "AWS::BedrockAgentCore::Runtime"
     )
-    value = runtime["Properties"]["EnvironmentVariables"]["SYSTEM_PROMPT"]
-    assert not any(ord(c) < 0x20 or ord(c) == 0x7F for c in value)
-    assert json.loads(value) == prompt
+    return app, runtime["Properties"]["EnvironmentVariables"]
+
+
+def _bundled_prompts(app: App) -> list[str]:
+    """Return the text of every system_prompt.md in the synthesized assets."""
+    assembly_dir = Path(app.synth().directory)
+    return [p.read_text() for p in assembly_dir.glob("asset.*/system_prompt.md")]
+
+
+def test_system_prompt_is_bundled_in_the_image_not_an_env_var():
+    """A long, multi-line prompt has no length or control-character limit."""
+    prompt = "Line one.\n- a bullet\n\tindented\n" + "word " * 3000
+    app, env_vars = _synth_runtime_env("BundledPromptStack", system_prompt=prompt)
+
+    assert "SYSTEM_PROMPT" not in env_vars
+    assert _bundled_prompts(app) == [prompt]
+
+
+def test_changing_the_prompt_changes_the_image():
+    """CDK fingerprints the staged folder, so a new prompt means a new image."""
+    app_a, _ = _synth_runtime_env("PromptAStack", system_prompt="Prompt A")
+    app_b, _ = _synth_runtime_env("PromptBStack", system_prompt="Prompt B")
+    assert _bundled_prompts(app_a) == ["Prompt A"]
+    assert _bundled_prompts(app_b) == ["Prompt B"]
+
+
+def test_stage_agent_code_copies_the_template_and_adds_the_prompt(tmp_path):
+    staged = Path(_stage_agent_code("Be brief.", tmp_path / "agent"))
+
+    assert (staged / "system_prompt.md").read_text() == "Be brief."
+    for name in ("agent.py", "_config.py", "Dockerfile", "default_system_prompt.md"):
+        assert (staged / name).exists()
+    assert not list(staged.rglob("__pycache__"))
+
+
+def test_no_prompt_bundled_when_system_prompt_is_empty():
+    app, env_vars = _synth_runtime_env("NoPromptStack")
+    assert "SYSTEM_PROMPT" not in env_vars
+    assert _bundled_prompts(app) == []
 
 
 def test_adaptive_thinking_env_vars():
@@ -287,21 +324,6 @@ def test_adaptive_thinking_env_vars():
             ),
         },
     )
-
-
-def test_no_system_prompt_env_var_when_empty(builtin_default):
-    """When system_prompt is empty, SYSTEM_PROMPT env var should not be set."""
-    template = Template.from_stack(builtin_default)
-    template_json = template.to_json()
-    for resource in template_json["Resources"].values():
-        if resource["Type"] == "AWS::BedrockAgentCore::Runtime":
-            env_vars = resource["Properties"].get("EnvironmentVariables", {})
-            assert "SYSTEM_PROMPT" not in env_vars
-
-
-# =============================================================================
-# Custom agent environment variable tests
-# =============================================================================
 
 
 def test_custom_agent_injects_model_id_and_region(custom_agent_with_memory):

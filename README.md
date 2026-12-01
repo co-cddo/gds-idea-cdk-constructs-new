@@ -355,7 +355,7 @@ Requests must be signed with SigV4 for the `bedrock-agentcore` service. The buil
 | Property | Type | Default | Description |
 |---|---|---|---|
 | `model` | `ModelConfig` | `ModelConfig()` | Model configuration |
-| `system_prompt` | `str` | `""` | System prompt (overrides default file) |
+| `system_prompt` | `str` | `""` | System prompt (overrides the default). Bundled into the agent's image as a file, so there is no length limit. Changing it rebuilds the image |
 | `log_level` | `str` | `"INFO"` | Log level |
 
 #### `ModelConfig`
