@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gds_idea_cdk_constructs.agent_core import DEFAULT_AGENT_CODE_DIR
+from gds_idea_cdk_constructs.agent_core.stack import _stage_agent_code
 
 TEMPLATE_MODULES = (
     "agent",
@@ -76,7 +76,7 @@ def signed_transports():
 
 
 @pytest.fixture
-def load_template(monkeypatch, signed_transports):
+def load_template(monkeypatch, signed_transports, tmp_path):
     """Return a function that loads ``agent.py`` with its SDK dependencies stubbed.
 
     Keyword arguments are set as environment variables before loading. The
@@ -171,10 +171,10 @@ def load_template(monkeypatch, signed_transports):
     monkeypatch.setenv("REGION", "eu-west-2")
     monkeypatch.setenv("MODEL_ID", "test-model")
     monkeypatch.setenv("MEMORY_ID", "test-memory")
-    monkeypatch.setenv("SYSTEM_PROMPT", json.dumps("Today is {today}."))
+    code_dir = _stage_agent_code("Today is {today}.", tmp_path / "agent")
     for name in ("KB_ID", "GATEWAY_URLS", "GATEWAY_TARGETS"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.syspath_prepend(str(DEFAULT_AGENT_CODE_DIR))
+    monkeypatch.syspath_prepend(code_dir)
     for name in TEMPLATE_MODULES:
         monkeypatch.delitem(sys.modules, name, raising=False)
 
@@ -182,7 +182,7 @@ def load_template(monkeypatch, signed_transports):
         for name, value in env.items():
             monkeypatch.setenv(name, value)
         spec = importlib.util.spec_from_file_location(
-            "agent", Path(DEFAULT_AGENT_CODE_DIR) / "agent.py"
+            "agent", Path(code_dir) / "agent.py"
         )
         module = importlib.util.module_from_spec(spec)
         sys.modules["agent"] = module
