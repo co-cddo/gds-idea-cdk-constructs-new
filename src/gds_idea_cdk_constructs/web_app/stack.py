@@ -19,7 +19,7 @@ from .._base_stack import BaseWebStack
 from ..config import AppConfig, DeploymentConfig, DeploymentEnvironment
 from ._auth_strategies import AuthType
 from ._dashboard import AppUsageDashboard, DashboardProperties
-from .props import RefreshSchedule, WebAppContainerProperties, validate_rollout
+from .props import RefreshSchedule, WebAppContainerProperties
 
 logger = logging.getLogger(__name__)
 
@@ -119,9 +119,6 @@ class WebApp(BaseWebStack):
         self.container_props = (
             container_props or WebAppContainerProperties()
         )  # Load the default values
-
-        # A restart schedule is enabled if a RefreshSchedule is provided
-        self._restart_enabled = refresh_schedule is not None
 
         # Configure task role based on whether a custom role is provided
         if task_role:
@@ -248,23 +245,7 @@ class WebApp(BaseWebStack):
         environment = self.container_props.environment_variables
         health_check_grace_period = self.container_props.health_check_grace_period
         min_healthy_percent = self.container_props.min_healthy_percent
-        # If restart schedule is enabled, then current task must remain healthy until
-        # new task is running, so min_healthy_percent must be at least 100.
-        if self._restart_enabled:
-            min_healthy_percent = max(min_healthy_percent, 100)
         max_healthy_percent = self.container_props.max_healthy_percent
-        try:
-            validate_rollout(desired_count, min_healthy_percent, max_healthy_percent)
-        except ValueError as e:
-            if min_healthy_percent != self.container_props.min_healthy_percent:
-                raise ValueError(
-                    f"{e} A refresh_schedule raises the effective "
-                    f"min_healthy_percent from "
-                    f"{self.container_props.min_healthy_percent}% to "
-                    f"{min_healthy_percent}%; raise max_healthy_percent or remove "
-                    "refresh_schedule."
-                ) from e
-            raise
 
         # Look up the cluster
         self.cluster = ecs.Cluster.from_cluster_attributes(

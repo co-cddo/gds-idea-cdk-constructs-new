@@ -54,6 +54,9 @@ def validate_rollout(
     a valid-looking percentage pair can still leave no room for a replacement
     (e.g. desired_count=1, min=100, max=150 -> must keep 1 task, may run 1).
 
+    A ``desired_count`` of 0 (a paused app) has no tasks to roll, so it is
+    always valid.
+
     Args:
         desired_count: Desired number of running tasks.
         min_healthy_percent: Minimum healthy percentage during a deployment.
@@ -62,6 +65,8 @@ def validate_rollout(
     Raises:
         ValueError: If the configuration leaves no room for a replacement task.
     """
+    if desired_count == 0:
+        return
     min_tasks = math.ceil(desired_count * min_healthy_percent / 100)
     max_tasks = math.floor(desired_count * max_healthy_percent / 100)
     if max_tasks <= min_tasks:

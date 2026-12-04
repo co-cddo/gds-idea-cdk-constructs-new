@@ -900,38 +900,10 @@ def test_web_app_scheduled_restart_sets_retry_policy(
     )
 
 
-def test_web_app_scheduled_restart_rejects_insufficient_max_percent(
+def test_web_app_scheduled_restart_leaves_healthy_percent_unchanged(
     cdk_app, deployment_config, app_config
 ):
-    """Test that a restart which leaves no room for a replacement is rejected.
-
-    desired_count=2 with min=50/max=120 is valid at rest, but the restart bump to
-    an effective 100% floor leaves no room for a replacement task.
-    """
-    with pytest.raises(
-        ValueError,
-        match=r"no room for a replacement.*raises the effective "
-        r"min_healthy_percent from 50% to 100%",
-    ):
-        WebApp(
-            cdk_app,
-            deployment_config,
-            app_config,
-            authentication=AuthType.NONE,
-            docker_context_path="tests/fixtures",
-            dockerfile_path="Dockerfile",
-            container_props=WebAppContainerProperties(
-                desired_count=2, min_healthy_percent=50, max_healthy_percent=120
-            ),
-            refresh_schedule=RefreshSchedule.every(Duration.hours(6)),
-        )
-
-
-def test_web_app_scheduled_restart_hardens_healthy_percent(
-    cdk_app, deployment_config, app_config
-):
-    """Test that enabling a restart raises the healthy floor to 100% so a
-    single-task service stays available while it is rolled."""
+    """Test that enabling a restart does not change the deployment percentages."""
     stack = WebApp(
         cdk_app,
         deployment_config,
@@ -947,7 +919,7 @@ def test_web_app_scheduled_restart_hardens_healthy_percent(
         "AWS::ECS::Service",
         {
             "DeploymentConfiguration": Match.object_like(
-                {"MinimumHealthyPercent": 100, "MaximumPercent": 200}
+                {"MinimumHealthyPercent": 50, "MaximumPercent": 200}
             )
         },
     )

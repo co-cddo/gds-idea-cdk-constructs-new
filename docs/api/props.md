@@ -197,15 +197,15 @@ WebApp(
     app,
     deployment_config=deployment_config,
     app_config=app_config,
-    refresh_schedule=RefreshSchedule(cron={"hour": "6", "minute": "0"}),  # daily 06:00 UTC
+    refresh_schedule=RefreshSchedule.daily_at(6),  # daily 06:00 Europe/London
     # or a fixed interval:
-    # refresh_schedule=RefreshSchedule(rate=Duration.hours(1)),
+    # refresh_schedule=RefreshSchedule.every(Duration.hours(1)),
 )
 ```
 
-Provide exactly one of `rate` or `cron`. When a schedule is set, the service's
-effective `min_healthy_percent` is raised to 100 so the scheduled restart rolls the
-task with no downtime.
+Provide exactly one of `rate` or `cron`. The restart rolls the task the same way as
+a normal deployment, so see [Zero-Downtime Deployments](#zero-downtime-deployments)
+for the `min_healthy_percent` and `max_healthy_percent` settings that control it.
 
 ### Complete Example
 

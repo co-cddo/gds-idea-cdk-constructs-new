@@ -137,8 +137,7 @@ WebApp(
 ```
 
 **How it works:** an EventBridge Scheduler schedule calls `ecs:UpdateService` with
-`forceNewDeployment=true` on the service. ECS starts a replacement task, waits for it to pass the ALB health check, then drains the old task — so the restart is
-zero-downtime. The deployment circuit breaker rolls back automatically if the new task fails to become healthy.
+`forceNewDeployment=true` on the service. ECS starts a replacement task, waits for it to pass the ALB health check, then drains the old task. With a single task and the default `max_healthy_percent` of 200 the restart has no downtime. Apps running two or more tasks should also set `min_healthy_percent=100` so capacity does not dip during the restart. The deployment circuit breaker rolls back automatically if the new task fails to become healthy.
 
 See [Container Properties](props.md#refreshschedule) for the full `RefreshSchedule` API.
 

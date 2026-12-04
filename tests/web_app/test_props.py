@@ -93,6 +93,12 @@ def test_container_props_rejects_no_room_for_replacement():
         )
 
 
+def test_container_props_allows_zero_desired_count():
+    """Test that a paused app (desired_count=0) is not rejected."""
+    props = WebAppContainerProperties(desired_count=0)
+    assert props.desired_count == 0
+
+
 def test_container_props_defaults_are_valid():
     """Test that the default healthy percents leave room for a replacement."""
     props = WebAppContainerProperties()
