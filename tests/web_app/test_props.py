@@ -98,3 +98,57 @@ def test_container_props_defaults_are_valid():
     props = WebAppContainerProperties()
     assert props.min_healthy_percent == 50
     assert props.max_healthy_percent == 200
+
+
+@pytest.mark.parametrize("attempts", [-1, 186, 500])
+def test_refresh_schedule_rejects_out_of_range_retry_attempts(attempts):
+    """Test that retry_attempts outside the Scheduler range 0-185 is rejected."""
+    with pytest.raises(ValueError, match=r"retry_attempts"):
+        RefreshSchedule(rate=Duration.hours(1), retry_attempts=attempts)
+
+
+@pytest.mark.parametrize("attempts", [0, 2, 185])
+def test_refresh_schedule_accepts_boundary_retry_attempts(attempts):
+    """Test that retry_attempts at the Scheduler limits is accepted."""
+    schedule = RefreshSchedule(rate=Duration.hours(1), retry_attempts=attempts)
+    assert schedule.retry_attempts == attempts
+
+
+@pytest.mark.parametrize("max_event_age", [Duration.seconds(30), Duration.hours(25)])
+def test_refresh_schedule_rejects_out_of_range_max_event_age(max_event_age):
+    """Test that max_event_age outside 1 minute to 24 hours is rejected."""
+    with pytest.raises(ValueError, match=r"max_event_age"):
+        RefreshSchedule(rate=Duration.hours(1), max_event_age=max_event_age)
+
+
+@pytest.mark.parametrize(
+    ("minute", "hour"),
+    [("0", "6"), ("*/15", "*"), ("0,30", "6,18"), ("0", "9-17"), ("5/15", "0")],
+)
+def test_cron_schedule_accepts_valid_minute_and_hour(minute, hour):
+    """Test that well-formed minute and hour fields are accepted."""
+    cron = CronSchedule(minute=minute, hour=hour)
+    assert cron.minute == minute
+    assert cron.hour == hour
+
+
+@pytest.mark.parametrize(
+    ("minute", "hour", "field_name"),
+    [
+        ("0", "banana", "hour"),
+        ("0", "24", "hour"),
+        ("60", "6", "minute"),
+        ("", "6", "minute"),
+        ("0", "5-", "hour"),
+    ],
+)
+def test_cron_schedule_rejects_invalid_minute_and_hour(minute, hour, field_name):
+    """Test that malformed or out-of-range fields fail at construction."""
+    with pytest.raises(ValueError, match=rf"CronSchedule '{field_name}'"):
+        CronSchedule(minute=minute, hour=hour)
+
+
+def test_refresh_schedule_daily_at_rejects_invalid_hour():
+    """Test that daily_at() surfaces an out-of-range hour at construction."""
+    with pytest.raises(ValueError, match=r"CronSchedule 'hour'"):
+        RefreshSchedule.daily_at(25)

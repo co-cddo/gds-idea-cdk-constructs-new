@@ -1,4 +1,5 @@
 import math
+import re
 from dataclasses import dataclass, field
 
 from aws_cdk import Duration, TimeZone
@@ -71,6 +72,42 @@ def validate_rollout(
         )
 
 
+# EventBridge Scheduler limits for a target's retry policy.
+_MIN_RETRY_ATTEMPTS = 0
+_MAX_RETRY_ATTEMPTS = 185
+_MIN_EVENT_AGE_SECONDS = 60
+_MAX_EVENT_AGE_SECONDS = 24 * 60 * 60
+
+# One comma-separated part of a numeric cron field: "*", "5", "1-5", "*/15", "0/15".
+_CRON_FIELD_PART = re.compile(r"(\*|(\d+)(?:-(\d+))?)(?:/(\d+))?")
+
+
+def _validate_cron_field(name: str, value: str, low: int, high: int) -> None:
+    """Check a numeric cron field is well formed and within ``low``-``high``.
+
+    Args:
+        name: Field name, used in the error message.
+        value: The field, e.g. ``"0"``, ``"*/15"`` or ``"6,18"``.
+        low: Smallest allowed value.
+        high: Largest allowed value.
+
+    Raises:
+        ValueError: If the field is malformed or a number is out of range.
+    """
+    for part in value.split(","):
+        match = _CRON_FIELD_PART.fullmatch(part.strip())
+        if match is None:
+            raise ValueError(
+                f"CronSchedule '{name}' is not a valid cron field: {value!r}."
+            )
+        for number in (match.group(2), match.group(3)):
+            if number is not None and not low <= int(number) <= high:
+                raise ValueError(
+                    f"CronSchedule '{name}' must be between {low} and {high}, "
+                    f"got {value!r}."
+                )
+
+
 @dataclass
 class CronSchedule:
     """Calendar fields for a cron-based ``RefreshSchedule``.
@@ -93,7 +130,9 @@ class CronSchedule:
             a "06:00" restart stays at 06:00 local across DST.
 
     Raises:
-        ValueError: If both ``day`` and ``week_day`` are set.
+        ValueError: If both ``day`` and ``week_day`` are set, or if ``minute`` or
+            ``hour`` is not a valid cron field (a number, range, list or step
+            such as ``"0"``, ``"*/15"`` or ``"6,18"``) within 0-59 / 0-23.
     """
 
     minute: str
@@ -105,6 +144,8 @@ class CronSchedule:
     time_zone: TimeZone | None = None
 
     def __post_init__(self) -> None:
+        _validate_cron_field("minute", self.minute, 0, 59)
+        _validate_cron_field("hour", self.hour, 0, 23)
         if self.day is not None and self.week_day is not None:
             raise ValueError("CronSchedule accepts at most one of 'day' or 'week_day'.")
         if self.time_zone is None:
@@ -145,8 +186,10 @@ class RefreshSchedule:
             instead of retried. Defaults to 60 minutes.
 
     Raises:
-        ValueError: If neither or both of ``rate`` / ``cron`` are set, or if
-            ``rate`` is not a whole number of minutes >= 1.
+        ValueError: If neither or both of ``rate`` / ``cron`` are set, if
+            ``rate`` is not a whole number of minutes >= 1, if
+            ``retry_attempts`` is outside 0-185, or if ``max_event_age`` is
+            outside 1 minute to 24 hours.
     """
 
     rate: Duration | None = None
@@ -155,7 +198,7 @@ class RefreshSchedule:
     max_event_age: Duration = field(default_factory=lambda: Duration.minutes(60))
 
     def __post_init__(self) -> None:
-        if bool(self.rate) == bool(self.cron):
+        if (self.rate is None) == (self.cron is None):
             raise ValueError(
                 "RefreshSchedule requires exactly one of 'rate' or 'cron'."
             )
@@ -166,6 +209,17 @@ class RefreshSchedule:
                     "RefreshSchedule 'rate' must be a whole number of minutes "
                     "(at least 1 minute)."
                 )
+        if not _MIN_RETRY_ATTEMPTS <= self.retry_attempts <= _MAX_RETRY_ATTEMPTS:
+            raise ValueError(
+                f"RefreshSchedule 'retry_attempts' must be between "
+                f"{_MIN_RETRY_ATTEMPTS} and {_MAX_RETRY_ATTEMPTS}, "
+                f"got {self.retry_attempts}."
+            )
+        event_age_seconds = self.max_event_age.to_seconds(integral=False)
+        if not _MIN_EVENT_AGE_SECONDS <= event_age_seconds <= _MAX_EVENT_AGE_SECONDS:
+            raise ValueError(
+                "RefreshSchedule 'max_event_age' must be between 1 minute and 24 hours."
+            )
 
     @classmethod
     def every(cls, interval: Duration) -> "RefreshSchedule":
