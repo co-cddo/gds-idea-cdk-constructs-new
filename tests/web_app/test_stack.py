@@ -908,7 +908,11 @@ def test_web_app_scheduled_restart_rejects_insufficient_max_percent(
     desired_count=2 with min=50/max=120 is valid at rest, but the restart bump to
     an effective 100% floor leaves no room for a replacement task.
     """
-    with pytest.raises(ValueError, match=r"no room for a replacement"):
+    with pytest.raises(
+        ValueError,
+        match=r"no room for a replacement.*raises the effective "
+        r"min_healthy_percent from 50% to 100%",
+    ):
         WebApp(
             cdk_app,
             deployment_config,
