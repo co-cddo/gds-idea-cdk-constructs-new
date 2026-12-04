@@ -21,8 +21,6 @@ The `WebApp` class is the main CDK stack for deploying containerized web applica
       heading_level: 3
       members:
         - __init__
-        - grant_force_deploy
-        - force_deploy_environment
 
 ## Usage Examples
 
